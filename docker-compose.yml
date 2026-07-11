@@ -1,0 +1,56 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DEVICE=cuda
+      - DETECTOR_MODEL=fakespot-ai/roberta-base-ai-text-detection-v1
+      - SECONDARY_DETECTOR_MODEL=openai-community/roberta-base-openai-detector
+      - BINOCULARS_OBSERVER=HuggingFaceTB/SmolLM2-360M-Instruct
+      - BINOCULARS_PERFORMER=HuggingFaceTB/SmolLM2-360M
+      - CLASSIFIER_ENSEMBLE=max
+      - CLASSIFIER_AGGREGATION=p90
+      - BINOCULARS_AGGREGATION=p25
+      - WEIGHT_CLASSIFIER=0.55
+      - WEIGHT_PERPLEXITY=0.20
+      - WEIGHT_BURSTINESS=0.10
+      - WEIGHT_HUMANIZER=0.15
+      - TRANSFORMERS_CACHE=/root/.cache/huggingface
+      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /backend-api
+        BACKEND_URL: http://backend:8000
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=/backend-api
+      - BACKEND_URL=http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  hf_cache:
